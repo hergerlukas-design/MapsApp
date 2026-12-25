@@ -1,29 +1,328 @@
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/700-italic.css';
+@import '@fontsource/barlow-condensed/800-italic.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --paint: 0 242 255;
+  --open: 0;
+  --ease: cubic-bezier(0.3, 0.7, 0.1, 1);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
-  margin: 0;
-  padding: 0;
-  background-color: #0a0a0a;
-  color: #00f2ff;
+  background: #05080c;
+  color: #edf6f9;
+  font-family: Barlow, system-ui, sans-serif;
+  font-weight: 500;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-/* Mapbox Attribution – Pflicht laut Mapbox ToS, darf nicht ausgeblendet werden */
-.mapboxgl-ctrl-attrib {
-  background: rgba(10, 10, 10, 0.7) !important;
-  color: #888 !important;
-  font-size: 10px !important;
-}
-.mapboxgl-ctrl-attrib a {
-  color: #00f2ff !important;
+:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
-/* Zwingt die Mapbox-Karte dazu, IMMER die Rundung des Rahmens anzunehmen */
-.mapboxgl-map, .mapboxgl-canvas {
-  border-radius: inherit !important;
-  width: 100% !important;
-  height: 100% !important;
-  outline: none !important;
+@layer components {
+  /* ---------- Controls ---------- */
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-md px-4 font-semibold transition-colors disabled:opacity-40;
+  }
+  .btn-quiet {
+    @apply btn bg-raised text-ink hover:bg-edge;
+  }
+  .btn-icon {
+    @apply grid shrink-0 place-items-center rounded-full border border-edge bg-panel/90 text-ink transition-colors hover:border-paint hover:text-paint;
+    width: 3.25rem;
+    height: 3.25rem;
+  }
+  .chip {
+    @apply inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-edge bg-panel/90 px-4 font-semibold text-ink transition-colors hover:border-paint;
+  }
+  .chip[aria-pressed='true'],
+  .chip[aria-checked='true'] {
+    @apply border-paint bg-paint/15 text-paint;
+  }
+  /* The one slanted, glowing element on every screen: the thing that gets you moving */
+  .btn-go {
+    @apply relative inline-flex min-h-14 items-center justify-center px-8 font-hud text-3xl font-extrabold italic text-ground transition-[filter] hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100;
+    isolation: isolate;
+  }
+  .btn-go::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transform: skewX(-12deg);
+    border-radius: 6px;
+    background: rgb(var(--paint));
+    box-shadow: 0 0 26px rgb(var(--paint) / 0.45);
+  }
+  .btn-go:disabled::before {
+    box-shadow: none;
+  }
+  .field {
+    @apply w-full rounded-md border-2 border-edge bg-ground px-4 py-3 text-lg text-ink placeholder:text-dim focus:border-paint focus:outline-none;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .section-title {
+    @apply mb-2 font-hud text-xl font-bold italic text-dim;
+  }
+  .figures {
+    @apply font-hud font-extrabold italic leading-none;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------- Layout ---------- */
+.hud {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 'top' auto 'focus' minmax(0, 1fr) 'bottom' auto / minmax(0, 1fr);
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.hud > * > * {
+  pointer-events: auto;
+}
+.hud-top { grid-area: top; }
+.hud-bottom { grid-area: bottom; }
+.hud-focus {
+  grid-area: focus;
+  position: relative;
+  container-type: size;
+}
+.hud > .hud-focus > * {
+  pointer-events: none;
+}
+.hud > .hud-focus > .interactive {
+  pointer-events: auto;
+}
+
+@media (min-width: 900px), (orientation: landscape) and (max-height: 560px) {
+  .hud {
+    grid-template: 'top focus' auto 'bottom focus' minmax(0, 1fr) / minmax(300px, 400px) minmax(0, 1fr);
+  }
+  .hud-bottom {
+    align-self: end;
+    max-height: 100%;
+    min-height: 0;
+  }
+}
+
+/* ---------- Map ---------- */
+.stage {
+  position: fixed;
+  inset: 0;
+}
+.stage .mapboxgl-map {
+  font: inherit;
+}
+/* The cockpit's round minimap is an iris over the full-size map. Only the drawing is clipped:
+   Mapbox's logo and attribution must stay visible (terms of service).
+   --open runs from 0 to 1 in MapStage.jsx. A CSS transition would be simpler, but Chrome
+   doesn't draw the mask while it animates clip-path over a WebGL canvas. */
+.stage .mapboxgl-canvas-container {
+  clip-path: circle(calc(var(--iris) + var(--open) * 120vmax) at var(--ring-x) var(--ring-y));
+}
+.stage .mapboxgl-canvas:focus-visible {
+  outline-offset: -4px;
+}
+.stage .mapboxgl-ctrl-bottom-right {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  bottom: var(--credits-bottom);
+  left: var(--credits-left);
+  right: var(--credits-right);
+}
+.stage .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl {
+  margin: 0 0 0 6px;
+}
+.stage .mapboxgl-ctrl-attrib.mapboxgl-compact {
+  background-color: rgb(12 19 27 / 0.9);
+  color: #9db0bf;
+}
+.stage .mapboxgl-ctrl-attrib a {
+  color: #edf6f9;
+}
+.stage .mapboxgl-ctrl-attrib-button {
+  filter: invert(1);
+  opacity: 0.7;
+}
+
+.car {
+  filter: drop-shadow(0 0 10px rgb(var(--paint) / 0.9));
+}
+.car path {
+  fill: rgb(var(--paint));
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.car .car-shade {
+  fill: rgb(0 0 0 / 0.28);
+  stroke: none;
+}
+.pin {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  font: 800 16px/1 'Barlow Condensed', sans-serif;
+  color: #05080c;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.6);
+}
+.pin-stop { background: #ffc83d; }
+.pin-finish {
+  background: conic-gradient(#05080c 25%, #fff 0 50%, #05080c 0 75%, #fff 0) 0 0 / 12px 12px;
+}
+
+/* ---------- Gauge ---------- */
+.dial {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100cqw, 100cqh, 720px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.4s, transform 0.7s var(--ease);
+}
+.dial[data-open='true'] {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1.6);
+}
+.gauge-value {
+  transition: stroke-dashoffset 1s linear, stroke 0.3s;
+}
+.blip {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.blip > * {
+  position: absolute;
+  left: 50%;
+  top: 15.5%;
+}
+.gauge-digits {
+  font-size: min(25cqw, 25cqh, 172px);
+  text-shadow: 0 0 18px #05080c, 0 0 6px #05080c;
+}
+
+/* ---------- Banner ---------- */
+.banner {
+  position: relative;
+  isolation: isolate;
+}
+.banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 10px;
+  background: rgb(12 19 27 / 0.94);
+  border-bottom: 4px solid rgb(var(--paint));
+}
+
+/* Road sign as used across Europe; US drivers know the white rectangle */
+.sign {
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  background: #fff;
+  border: 6px solid #e0202f;
+  color: #0a0a0a;
+  font: 700 1.5rem/1 Barlow, sans-serif;
+  letter-spacing: -0.04em;
+}
+.sign[data-open='true'] {
+  border: 3px solid #0a0a0a;
+  background: linear-gradient(135deg, #fff 40%, #0a0a0a 40% 45%, #fff 45% 48%, #0a0a0a 48% 53%, #fff 53% 56%, #0a0a0a 56% 61%, #fff 61%);
+}
+.sign[data-us='true'] {
+  width: 3rem;
+  height: 3.6rem;
+  border-radius: 6px;
+  border: 3px solid #0a0a0a;
+  outline: 3px solid #fff;
+}
+.sign[data-over='true'] {
+  animation: flash 0.8s steps(2, jump-none) infinite;
+}
+@keyframes flash {
+  from { box-shadow: 0 0 0 0 rgb(255 71 87 / 0); }
+  to { box-shadow: 0 0 0 7px rgb(255 71 87 / 0.75); }
+}
+
+/* ---------- Dialogs ---------- */
+dialog {
+  color: inherit;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  background: #05080c;
+}
+dialog::backdrop {
+  background: none;
+}
+dialog[open].enter {
+  animation: enter 0.25s var(--ease);
+}
+@keyframes enter {
+  from { opacity: 0; transform: translateY(12px); }
+}
+.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #263646 transparent;
+}
+.no-bar {
+  scrollbar-width: none;
+}
+
+.checkers {
+  height: 28px;
+  background: conic-gradient(#fff 25%, transparent 0 50%, #fff 0 75%, transparent 0) 0 0 / 28px 28px;
+}
+.finish-line {
+  animation: sweep 0.7s var(--ease) both;
+}
+@keyframes sweep {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
